@@ -37,7 +37,7 @@ header b{color:var(--ink);font-weight:700}
 .star{position:absolute;top:12px;right:16px;font-size:26px;line-height:1;color:#e0a416}
 .ex{margin-top:6px;font-size:14px;color:var(--sub);line-height:1.6;min-height:46px}
 .ex div+div{margin-top:2px}
-.word{font-family:"Shippori Mincho","Noto Serif JP","Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif;font-size:clamp(44px,14vw,72px);font-weight:500;line-height:1.2;word-break:keep-all}
+.word{cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:"Shippori Mincho","Noto Serif JP","Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif;font-size:clamp(44px,14vw,72px);font-weight:500;line-height:1.2;word-break:keep-all}
 .reveal-row{display:flex;justify-content:center;gap:12px;margin-top:16px}
 .reveal-row button{flex:1;max-width:160px}
 button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:10px;padding:11px 22px;font-weight:600}
@@ -55,6 +55,8 @@ p.hint{color:var(--sub);font-size:14px;margin:0 0 14px}
 .link{background:none;border:0;color:var(--sub);padding:4px 0;font-weight:500;text-decoration:underline}
 .done h2{font-size:28px;margin:0}
 .done p{color:var(--sub);margin:0}
+.rt{display:flex;align-items:center}
+.icon{padding:6px 10px;font-size:18px;line-height:1;border-radius:8px;margin-left:10px}
 .hidden{display:none!important}
 </style>
 </head>
@@ -72,7 +74,7 @@ p.hint{color:var(--sub);font-size:14px;margin:0 0 14px}
   <section id="study" class="hidden" style="flex:1;display:flex;flex-direction:column">
     <header>
       <span><b id="roundNo">1</b>회차 · <span id="pos">1</span> / <span id="total">1</span></span>
-      <span>아직 못 외운 단어 <b id="unk">0</b></span>
+      <span class="rt"><span>아직 못 외운 단어 <b id="unk">0</b></span><button class="icon" id="muteBtn" aria-label="소리 켜기/끄기">🔊</button></span>
     </header>
     <div class="bar"><i id="bar"></i></div>
     <div class="card">
@@ -114,6 +116,8 @@ let pos = 0;           // 이번 바퀴에서 현재 위치
 let missed = [];       // 이번 바퀴에서 '공부하겠음'으로 분류된 단어
 let round = 1;
 let ver = 1;
+let muted = false;
+try{ muted = localStorage.getItem("jpvocab-mute") === "1"; }catch(e){}
 let rawText = SAMPLE;
 
 function save(){
@@ -136,6 +140,26 @@ function parse(text){
     const p = l.split(d).map(s => s.trim());
     return {w: p[0] || "", y: p[1] || "", m: p[2] || "", e: (p[3] || "").replace(/\s*[★⭐]\s*$/, ""), s: /[★⭐]/.test((p[3] || "") + (p[4] || ""))};
   }).filter(x => x.w);
+}
+function speakText(t){
+  if(muted || !t || !("speechSynthesis" in window)) return;
+  try{
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = "ja-JP"; u.rate = 0.9;
+    const v = speechSynthesis.getVoices().find(v => /^ja/i.test(v.lang.replace("_", "-")));
+    if(v) u.voice = v;
+    speechSynthesis.cancel();
+    setTimeout(() => speechSynthesis.speak(u), 30);
+  }catch(e){}
+}
+function speakCurrent(){
+  if(!words.length || !queue.length) return;
+  const w = words[queue[pos]];
+  speakText((w.y || w.w).split("/")[0].replace(/[～~]/g, "").trim());
+}
+function updateMute(){
+  $("muteBtn").textContent = muted ? "🔇" : "🔊";
+  $("muteBtn").setAttribute("aria-pressed", muted);
 }
 function mergeNew(){
   const k = x => x.w + "|" + x.y;
@@ -178,6 +202,7 @@ function render(){
   $("total").textContent = queue.length;
   $("unk").textContent = (queue.length - pos) + missed.length;
   $("bar").style.width = (pos / queue.length * 100) + "%";
+  speakCurrent();
 }
 function mark(known){
   if(!known) missed.push(queue[pos]);
@@ -224,6 +249,15 @@ $("resetBtn").onclick = () => {
 const edit = () => { $("list").value = rawText; show("setup"); };
 $("editBtn").onclick = edit; $("editBtn2").onclick = edit;
 
+$("muteBtn").onclick = () => {
+  muted = !muted;
+  try{ localStorage.setItem("jpvocab-mute", muted ? "1" : "0"); }catch(e){}
+  if(muted && "speechSynthesis" in window) speechSynthesis.cancel();
+  updateMute();
+  if(!muted) speakCurrent();
+};
+$("word").onclick = speakCurrent;   // 단어를 누르면 다시 재생
+updateMute();
 $("list").value = SAMPLE;
 if(load()){
   if(ver < VER) mergeNew();
